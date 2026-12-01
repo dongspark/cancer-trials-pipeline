@@ -1,7 +1,7 @@
-pandas
-pyarrow
-sqlalchemy
-psycopg2-binary
-python-dotenv
-pyyaml
-duckdb
+pandas==3.1.2
+pyarrow==26.0.1
+sqlalchemy==2.1.9
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+pyyaml==6.0.4
+duckdb==2.0.1
