@@ -1,0 +1,28 @@
+source:
+  schema: ctgov
+
+bronze_path: data/bronze
+
+tables:
+  studies:
+    columns:
+      - nct_id
+      - study_type
+      - overall_status
+      - last_known_status
+      - phase
+      - brief_title
+      - official_title
+      - study_first_posted_date
+      - start_date
+      - start_date_type
+      - primary_completion_date
+      - primary_completion_date_type
+      - completion_date
+      - verification_date
+      - last_update_posted_date
+      - why_stopped
+      - enrollment
+      - enrollment_type
+      - delayed_posting
+      - updated_at
