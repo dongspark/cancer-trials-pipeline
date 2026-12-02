@@ -1,0 +1,24 @@
+version: 2
+
+seeds:
+  - name: dim_cancer_type_mesh
+    description: >
+      GLOBOCAN cancer site -> MeSH anchor term. Every MeSH term whose tree number sits
+      under an anchor's tree number belongs to that cancer site (deepest anchor wins).
+    columns:
+      - name: mesh_anchor_term_lower
+        tests:
+          - not_null
+          # catches typos: every anchor must exist in the MeSH vocabulary
+          - relationships:
+              arguments:
+                to: ref('silver_mesh_terms')
+                field: mesh_term_lower
+      - name: globocan_code
+        tests:
+          - not_null
+          # every anchor must point to a real GLOBOCAN cancer site
+          - relationships:
+              arguments:
+                to: ref('silver_globocan')
+                field: globocan_code

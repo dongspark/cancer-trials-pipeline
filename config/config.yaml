@@ -67,7 +67,8 @@ tables:
 
   mesh_terms:
     columns: [id, mesh_term, downcase_mesh_term, tree_number]
-
+    incremental: false
+    
   interventions:
     columns: [id, nct_id, intervention_type, name, description]
 

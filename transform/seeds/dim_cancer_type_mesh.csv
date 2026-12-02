@@ -1,0 +1,37 @@
+globocan_code,globocan_label,mesh_anchor_term_lower
+1,"Lip, oral cavity",mouth neoplasms
+2,Salivary glands,salivary gland neoplasms
+3,Oropharynx,oropharyngeal neoplasms
+4,Nasopharynx,nasopharyngeal neoplasms
+5,Hypopharynx,hypopharyngeal neoplasms
+6,Oesophagus,esophageal neoplasms
+7,Stomach,stomach neoplasms
+41,Colorectum,colorectal neoplasms
+41,Colorectum,anus neoplasms
+11,Liver and intrahepatic bile ducts,liver neoplasms
+12,Gallbladder,gallbladder neoplasms
+13,Pancreas,pancreatic neoplasms
+14,Larynx,laryngeal neoplasms
+15,"Trachea, bronchus and lung",lung neoplasms
+15,"Trachea, bronchus and lung",tracheal neoplasms
+16,Melanoma of skin,melanoma
+18,Mesothelioma,mesothelioma
+19,Kaposi sarcoma,"sarcoma, kaposi"
+20,Breast,breast neoplasms
+21,Vulva,vulvar neoplasms
+22,Vagina,vaginal neoplasms
+23,Cervix uteri,uterine cervical neoplasms
+24,Corpus uteri,endometrial neoplasms
+24,Corpus uteri,uterine neoplasms
+25,Ovary,ovarian neoplasms
+26,Penis,penile neoplasms
+27,Prostate,prostatic neoplasms
+28,Testis,testicular neoplasms
+29,Kidney,kidney neoplasms
+30,Bladder,urinary bladder neoplasms
+31,"Brain, central nervous system",central nervous system neoplasms
+32,Thyroid,thyroid neoplasms
+33,Hodgkin lymphoma,hodgkin disease
+34,Non-Hodgkin lymphoma,"lymphoma, non-hodgkin"
+35,Multiple myeloma,multiple myeloma
+36,Leukaemia,leukemia

@@ -1,5 +1,18 @@
+"""Extract AACT tables into the Bronze layer (Parquet).
+
+Modes
+  incremental (default)   only studies updated since the last watermark, plus all
+                          their child rows; first run without a watermark = full load
+  --full-refresh          ignore the watermark and extract everything
+  --since YYYY-MM-DD      backfill: re-extract studies updated since that date
+"""
+import argparse
+import json
+import logging
 import os
 import shutil
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -7,88 +20,174 @@ import pandas as pd
 import yaml
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
-# 项目根目录 = 这个文件所在文件夹（src）的上一层
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+STATE_FILE = PROJECT_ROOT / "data" / "state" / "watermark.json"
+LOG_DIR = PROJECT_ROOT / "logs"
+
+MAX_ATTEMPTS = 3          # connection errors: try each table up to 3 times
+RETRY_WAIT_SECONDS = 30   # wait 30 s, then 60 s before the next attempt
+
+log = logging.getLogger("extract")
+
 
 # ---------------------------------------------------------------
-# 1. 读取 .env（账号密码）和 config.yaml（抽哪些表、哪些字段）
+# Logging: same lines on screen and in logs/pipeline.log
 # ---------------------------------------------------------------
-load_dotenv(PROJECT_ROOT / ".env")
+def setup_logging():
+    LOG_DIR.mkdir(exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        handlers=[
+            logging.StreamHandler(sys.stdout),
+            logging.FileHandler(LOG_DIR / "pipeline.log", encoding="utf-8"),
+        ],
+    )
 
-with open(PROJECT_ROOT / "config" / "config.yaml", encoding="utf-8") as f:
-    config = yaml.safe_load(f)
 
 # ---------------------------------------------------------------
-# 2. 配置数据库连接
+# Watermark: the newest last_update_posted_date already in Bronze
 # ---------------------------------------------------------------
-engine = create_engine(
-    f"postgresql+psycopg2://{os.getenv('AACT_USER')}:{os.getenv('AACT_PASSWORD')}"
-    f"@{os.getenv('AACT_HOST')}:{os.getenv('AACT_PORT')}/{os.getenv('AACT_DB')}"
-)
+def read_watermark():
+    if not STATE_FILE.exists():
+        return None
+    return json.loads(STATE_FILE.read_text(encoding="utf-8"))["last_update_posted_date"]
+
+
+def write_watermark(value, load_id):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps({
+        "last_update_posted_date": value,
+        "load_id": load_id,
+        "written_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }, indent=2), encoding="utf-8")
+
 
 # ---------------------------------------------------------------
-# 3. 本次运行的批次信息：同一次运行里，所有表共用同一个 load_id
+# SQL: full table, or only the studies changed since the watermark
 # ---------------------------------------------------------------
-now = datetime.now(timezone.utc)
-load_id = now.strftime("%Y%m%d_%H%M%S")            # 例如 20261202_160000
-load_date = now.strftime("%Y-%m-%d")               # 例如 2026-12-02
-schema = config["source"]["schema"]                # ctgov
-bronze_path = PROJECT_ROOT / config["bronze_path"] # 项目根目录/data/bronze
-chunk_size = config.get("chunk_size", 100_000)     # 每批读多少行
-
-
-def extract_table(table, columns):
-    """分批抽取一张 AACT 表，每批存成一个 Parquet 文件。
-    全部成功后才把文件放到正式位置；中途失败则不留下半截数据。"""
-
-    # 4. 按配置里的字段拼出 SQL
+def build_sql(schema, table, columns, since, table_is_incremental):
     sql = f"SELECT {', '.join(columns)} FROM {schema}.{table}"
+    if since is None or not table_is_incremental:
+        return sql, {}
+    if table == "studies":
+        return sql + " WHERE last_update_posted_date >= :since", {"since": since}
+    # child tables: ALL rows of every changed study, so removed rows (e.g. a closed site) disappear too
+    return (sql + f" WHERE nct_id IN (SELECT nct_id FROM {schema}.studies"
+                  f" WHERE last_update_posted_date >= :since)"), {"since": since}
 
-    # 5. 正式文件夹 + 临时文件夹
-    #    先把所有批次写进临时文件夹，全部写完再搬到正式文件夹
-    out_dir = bronze_path / table / f"load_date={load_date}"
-    tmp_dir = out_dir / f"_incomplete_{load_id}"
+
+def extract_table(engine, table, sql, params, ctx):
+    """Extract one table in batches. Files go to a temporary folder first and are
+    moved to the final folder only when every batch succeeded (all-or-nothing).
+    Returns (row count, newest last_update_posted_date seen or None)."""
+    out_dir = ctx["bronze_path"] / table / f"load_date={ctx['load_date']}"
+    tmp_dir = out_dir / f"_incomplete_{ctx['load_id']}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    total_rows = 0
-    n_parts = 0
-
+    total_rows, n_parts, newest = 0, 0, None
+    started = time.time()
     try:
-        # 6. stream_results=True：让数据库一批一批地把结果发过来，
-        #    而不是一次性把几百万行全部塞进内存
         with engine.connect().execution_options(stream_results=True) as conn:
-            for chunk in pd.read_sql(text(sql), conn, chunksize=chunk_size):
+            for chunk in pd.read_sql(text(sql), conn, params=params, chunksize=ctx["chunk_size"]):
                 n_parts += 1
+                if "last_update_posted_date" in chunk.columns:
+                    m = pd.to_datetime(chunk["last_update_posted_date"], errors="coerce").max()
+                    if pd.notna(m):
+                        newest = max(newest, m.date().isoformat()) if newest else m.date().isoformat()
 
-                # 7. 每一批都加上 3 个来源标签列
-                chunk["_extracted_at"] = now
-                chunk["_load_id"] = load_id
-                chunk["_source"] = f"aact.{schema}.{table}"
-
-                # 8. 每一批存成一个文件：20261202_160000_part0001.parquet
-                part_file = tmp_dir / f"{load_id}_part{n_parts:04d}.parquet"
-                chunk.to_parquet(part_file, index=False)
+                chunk["_extracted_at"] = ctx["now"]
+                chunk["_load_id"] = ctx["load_id"]
+                chunk["_source"] = f"aact.{ctx['schema']}.{table}"
+                chunk.to_parquet(tmp_dir / f"{ctx['load_id']}_part{n_parts:04d}.parquet", index=False)
 
                 total_rows += len(chunk)
-                print(f"  {table}: part {n_parts}, {total_rows} rows so far", flush=True)
-
+                log.info("table=%s part=%d rows_so_far=%d", table, n_parts, total_rows)
     except BaseException:
-        # 9. 中途出错（包括按了 Ctrl+C）：删掉临时文件夹，然后把错误继续抛出去，
-        #    让整个程序以失败状态结束（run_pipeline.py 和以后的 Airflow 靠这个判断失败）
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
 
-    # 10. 全部批次都成功了：把文件从临时文件夹搬到正式文件夹，再删掉临时文件夹
     for part_file in tmp_dir.iterdir():
         part_file.rename(out_dir / part_file.name)
     tmp_dir.rmdir()
 
-    print(f"{table}: {total_rows} rows in {n_parts} file(s) -> {out_dir}", flush=True)
+    log.info("table=%s status=done rows=%d files=%d duration_s=%.1f",
+             table, total_rows, n_parts, time.time() - started)
+    return total_rows, newest
 
 
-# ---------------------------------------------------------------
-# 11. 依次处理 config.yaml 里列出的每一张表
-# ---------------------------------------------------------------
-for table, spec in config["tables"].items():
-    extract_table(table, spec["columns"])
+def extract_with_retry(engine, table, sql, params, ctx):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return extract_table(engine, table, sql, params, ctx)
+        except OperationalError as error:
+            if attempt == MAX_ATTEMPTS:
+                log.error("table=%s status=failed attempts=%d error=%s", table, attempt, error.orig)
+                raise
+            wait = RETRY_WAIT_SECONDS * attempt
+            log.warning("table=%s status=retry attempt=%d wait_s=%d error=%s",
+                        table, attempt, wait, error.orig)
+            time.sleep(wait)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Extract AACT tables into Bronze")
+    parser.add_argument("--full-refresh", action="store_true", help="ignore the watermark, extract everything")
+    parser.add_argument("--since", help="backfill: re-extract studies updated since YYYY-MM-DD")
+    args = parser.parse_args()
+
+    setup_logging()
+    load_dotenv(PROJECT_ROOT / ".env")
+    with open(PROJECT_ROOT / "config" / "config.yaml", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+
+    engine = create_engine(
+        f"postgresql+psycopg2://{os.getenv('AACT_USER')}:{os.getenv('AACT_PASSWORD')}"
+        f"@{os.getenv('AACT_HOST')}:{os.getenv('AACT_PORT')}/{os.getenv('AACT_DB')}"
+    )
+
+    now = datetime.now(timezone.utc)
+    ctx = {
+        "now": now,
+        "load_id": now.strftime("%Y%m%d_%H%M%S"),
+        "load_date": now.strftime("%Y-%m-%d"),
+        "schema": config["source"]["schema"],
+        "bronze_path": PROJECT_ROOT / config["bronze_path"],
+        "chunk_size": config.get("chunk_size", 100_000),
+    }
+
+    # decide the mode
+    old_watermark = read_watermark()
+    if args.since:
+        mode, since = "backfill", args.since
+    elif args.full_refresh:
+        mode, since = "full", None
+    else:
+        since = old_watermark
+        mode = "incremental" if since else "full"
+
+    log.info("run=start load_id=%s mode=%s since=%s", ctx["load_id"], mode, since)
+    run_started = time.time()
+    newest = None
+
+    for table, spec in config["tables"].items():
+        sql, params = build_sql(ctx["schema"], table, spec["columns"], since, spec.get("incremental", True))
+        _, table_newest = extract_with_retry(engine, table, sql, params, ctx)
+        if table == "studies":
+            newest = table_newest
+
+    # move the watermark only after ALL tables succeeded, and never backwards
+    if newest:
+        new_watermark = max(newest, old_watermark) if old_watermark else newest
+        write_watermark(new_watermark, ctx["load_id"])
+        log.info("watermark old=%s new=%s", old_watermark, new_watermark)
+    else:
+        log.info("watermark unchanged=%s (no changed studies)", old_watermark)
+
+    log.info("run=done load_id=%s mode=%s duration_s=%.1f", ctx["load_id"], mode, time.time() - run_started)
+
+
+if __name__ == "__main__":
+    main()

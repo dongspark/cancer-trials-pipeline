@@ -5,3 +5,4 @@ __pycache__/
 transform/target/
 transform/logs/
 transform/dbt_packages/
+logs/

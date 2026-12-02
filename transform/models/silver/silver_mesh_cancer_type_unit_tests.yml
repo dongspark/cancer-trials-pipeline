@@ -1,0 +1,29 @@
+version: 2
+
+# Unit test: fixed, hand-made input rows -> expected output rows.
+# Checks the mapping LOGIC, independent of today's data.
+unit_tests:
+  - name: deepest_anchor_wins_and_dot_boundary
+    description: >
+      A term belongs to the deepest anchor above it in the MeSH tree.
+      salivary/parotid sit under mouth neoplasms but must map to Salivary glands.
+      C04.588.443.5910 is NOT under C04.588.443.591 (a tree level ends at a dot).
+    model: silver_mesh_cancer_type
+    given:
+      - input: ref('dim_cancer_type_mesh')
+        rows:
+          - {globocan_code: 1, globocan_label: "Lip, oral cavity", mesh_anchor_term_lower: "mouth neoplasms"}
+          - {globocan_code: 2, globocan_label: "Salivary glands",  mesh_anchor_term_lower: "salivary gland neoplasms"}
+      - input: ref('silver_mesh_terms')
+        rows:
+          - {mesh_term_lower: "mouth neoplasms",          tree_number: "C04.588.443.591"}
+          - {mesh_term_lower: "tongue neoplasms",         tree_number: "C04.588.443.591.980"}
+          - {mesh_term_lower: "salivary gland neoplasms", tree_number: "C04.588.443.591.824"}
+          - {mesh_term_lower: "parotid neoplasms",        tree_number: "C04.588.443.591.824.700"}
+          - {mesh_term_lower: "decoy neoplasms",          tree_number: "C04.588.443.5910"}
+    expect:
+      rows:
+        - {mesh_term_lower: "mouth neoplasms",          globocan_code: 1}
+        - {mesh_term_lower: "tongue neoplasms",         globocan_code: 1}
+        - {mesh_term_lower: "salivary gland neoplasms", globocan_code: 2}
+        - {mesh_term_lower: "parotid neoplasms",        globocan_code: 2}

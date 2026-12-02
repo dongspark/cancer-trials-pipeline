@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: gold_recruiting_sites
+    description: "MVP 1. One row per open oncology trial x open site, for the patient recruiting map."
+    columns:
+      - name: facility_id
+        tests: [unique, not_null]
+      - name: study_status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['RECRUITING', 'NOT_YET_RECRUITING']
+
+  - name: gold_zombie_trials
+    description: "MVP 3. One row per interventional oncology trial, with three zombie tiers."
+    columns:
+      - name: nct_id
+        tests: [unique, not_null]
+      - name: zombie_tier
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['1 - unknown status', '2 - silent > 2 years', '3 - overdue > 1 year', 'not a zombie']
+
+  - name: gold_zombie_by_sponsor_class
+    description: "MVP 3 summary by lead sponsor class."
+    columns:
+      - name: sponsor_class
+        tests: [unique, not_null]

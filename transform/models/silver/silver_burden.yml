@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: silver_globocan
+    description: "GLOBOCAN 2024 World estimates: one row per cancer site, incidence and mortality"
+    columns:
+      - name: globocan_code
+        tests: [unique, not_null]
+      - name: deaths
+        tests: [not_null]
+      - name: new_cases
+        tests: [not_null]
+
+  - name: silver_mesh_cancer_type
+    description: "MeSH term -> GLOBOCAN cancer site (deepest anchor wins)"
+    columns:
+      - name: mesh_term_lower
+        tests: [unique, not_null]
+
+  - name: silver_trial_cancer_type
+    description: "Bridge: oncology trial x GLOBOCAN cancer site"
+    columns:
+      - name: nct_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id

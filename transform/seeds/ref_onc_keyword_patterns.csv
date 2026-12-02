@@ -1,0 +1,4 @@
+pattern,rule_type,reason
+(cancer|tumou?r|carcinoma|neoplasm|lymphoma|leukemia|leukaemia|myeloma|sarcoma|melanoma|glioma|blastoma),include,Same pattern as profiling query P2.3
+pseudo-?tumou?r,exclude,"Pseudotumor cerebri is raised intracranial pressure, not a tumour"
+tumou?r necrosis factor,exclude,"TNF is a protein, not a disease"

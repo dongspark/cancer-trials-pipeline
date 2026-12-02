@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: quarantine_records
+    description: "Invalid or suspicious records, one row per record x rule. severity = quarantine | warn"
+    columns:
+      - name: rule_name
+        tests: [not_null]
+      - name: severity
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['quarantine', 'warn']

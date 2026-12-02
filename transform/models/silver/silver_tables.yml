@@ -1,0 +1,101 @@
+version: 2
+
+# Tests for the Silver models added on day 3.
+# "relationships" = every nct_id must exist in silver_studies (no orphan rows, profiling rule R01)
+
+models:
+  - name: silver_designs
+    description: "One row per study: primary purpose"
+    columns:
+      - name: nct_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id
+
+  - name: silver_eligibilities
+    description: "One row per study: eligibility criteria and age limits in years"
+    columns:
+      - name: nct_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id
+
+  - name: silver_lead_sponsors
+    description: "One row per study: lead sponsor (profiling rule K05: exactly one lead per study)"
+    columns:
+      - name: nct_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id
+
+  - name: silver_conditions
+    columns:
+      - name: condition_id
+        tests: [unique, not_null]
+      - name: nct_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id
+
+  - name: silver_browse_conditions
+    columns:
+      - name: browse_condition_id
+        tests: [unique, not_null]
+      - name: mesh_type
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['mesh-list', 'mesh-ancestor']
+
+  - name: silver_mesh_terms
+    columns:
+      - name: tree_number
+        tests: [not_null]
+
+  - name: silver_interventions
+    columns:
+      - name: intervention_id
+        tests: [unique, not_null]
+
+  - name: silver_countries
+    columns:
+      - name: country_row_id
+        tests: [unique, not_null]
+
+  - name: silver_facilities
+    columns:
+      - name: facility_id
+        tests: [unique, not_null]
+      - name: nct_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_studies')
+                field: nct_id
+
+  - name: silver_study_oncology
+    description: "One row per study: oncology flag and which rule (MeSH tree number / keyword) found it"
+    columns:
+      - name: nct_id
+        tests: [unique, not_null]
+      - name: onc_source
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['both', 'mesh', 'keyword']

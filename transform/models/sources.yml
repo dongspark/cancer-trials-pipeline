@@ -1,6 +1,7 @@
 version: 2
 
 sources:
+  # Raw AACT extracts written by src/extract.py
   - name: bronze
     meta:
       external_location: "read_parquet('../data/bronze/{name}/*/*.parquet', union_by_name = true)"
@@ -17,3 +18,14 @@ sources:
       - name: intervention_other_names
       - name: countries
       - name: facilities
+
+  # External reference data downloaded by hand (GLOBOCAN 2024, IARC Cancer Today)
+  # Read as text; Silver casts the types (the CI columns contain "-" for colorectum)
+  - name: external
+    tables:
+      - name: globocan_2024_world_incidence
+        meta:
+          external_location: "read_csv('../data/external/globocan_2024_world_incidence.csv', header = true, all_varchar = true)"
+      - name: globocan_2024_world_mortality
+        meta:
+          external_location: "read_csv('../data/external/globocan_2024_world_mortality.csv', header = true, all_varchar = true)"

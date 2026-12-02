@@ -1,0 +1,10 @@
+version: 2
+
+models:
+  - name: gold_burden_gap
+    description: "MVP 2. One row per GLOBOCAN cancer site: deaths, new cases, trial counts and research gap index."
+    columns:
+      - name: globocan_code
+        tests: [unique, not_null]
+      - name: deaths
+        tests: [not_null]
