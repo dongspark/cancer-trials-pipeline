@@ -1,0 +1,8 @@
+version: 2
+
+sources:
+  - name: bronze
+    meta:
+      external_location: "../data/bronze/{name}/*/*.parquet"
+    tables:
+      - name: studies

@@ -2,3 +2,6 @@
 data/
 __pycache__/
 .venv/
+transform/target/
+transform/logs/
+transform/dbt_packages/

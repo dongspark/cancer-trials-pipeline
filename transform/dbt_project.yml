@@ -1,0 +1,12 @@
+name: cancer_trials
+version: "1.0.0"
+profile: cancer_trials
+
+model-paths: ["models"]
+
+models:
+  cancer_trials:
+    silver:
+      +materialized: table
+    gold:
+      +materialized: table

@@ -10,11 +10,13 @@ from sqlalchemy import create_engine
 # ---------------------------------------------------------------
 # 1. 读取 .env（账号密码）和 config.yaml（抽哪些表、哪些字段）
 # ---------------------------------------------------------------
-load_dotenv()
+# 项目根目录 = 这个文件所在文件夹（src）的上一层
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-with open("config/config.yaml", encoding="utf-8") as f:
+load_dotenv(PROJECT_ROOT / ".env")
+
+with open(PROJECT_ROOT / "config" / "config.yaml", encoding="utf-8") as f:
     config = yaml.safe_load(f)
-
 # ---------------------------------------------------------------
 # 2. 配置数据库连接（和 test_connection.py 完全一样）
 # ---------------------------------------------------------------
@@ -30,7 +32,7 @@ now = datetime.now(timezone.utc)
 load_id = now.strftime("%Y%m%d_%H%M%S")   # 例如 20261201_175300
 load_date = now.strftime("%Y-%m-%d")      # 例如 2026-12-01
 schema = config["source"]["schema"]       # ctgov
-bronze_path = config["bronze_path"]       # data/bronze
+bronze_path = PROJECT_ROOT / config["bronze_path"]    # data/bronze
 
 
 def extract_table(table, columns):
