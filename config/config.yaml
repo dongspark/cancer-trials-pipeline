@@ -3,6 +3,9 @@ source:
 
 bronze_path: data/bronze
 
+# 大表分批读取，每批多少行
+chunk_size: 100000
+
 tables:
   studies:
     columns:
@@ -26,3 +29,63 @@ tables:
       - enrollment_type
       - delayed_posting
       - updated_at
+
+  designs:
+    columns: [id, nct_id, primary_purpose]
+
+  calculated_values:
+    columns:
+      - id
+      - nct_id
+      - minimum_age_num
+      - minimum_age_unit
+      - maximum_age_num
+      - maximum_age_unit
+      - has_us_facility
+
+  eligibilities:
+    columns:
+      - id
+      - nct_id
+      - gender
+      - minimum_age
+      - maximum_age
+      - adult
+      - child
+      - older_adult
+      - healthy_volunteers
+      - criteria
+
+  sponsors:
+    columns: [id, nct_id, lead_or_collaborator, name, agency_class]
+
+  conditions:
+    columns: [id, nct_id, name, downcase_name]
+
+  browse_conditions:
+    columns: [id, nct_id, mesh_term, downcase_mesh_term, mesh_type]
+
+  mesh_terms:
+    columns: [id, mesh_term, downcase_mesh_term, tree_number]
+
+  interventions:
+    columns: [id, nct_id, intervention_type, name, description]
+
+  intervention_other_names:
+    columns: [id, nct_id, intervention_id, name]
+
+  countries:
+    columns: [id, nct_id, name, removed]
+
+  facilities:
+    columns:
+      - id
+      - nct_id
+      - name
+      - status
+      - city
+      - state
+      - zip
+      - country
+      - latitude
+      - longitude

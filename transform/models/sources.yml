@@ -3,6 +3,17 @@ version: 2
 sources:
   - name: bronze
     meta:
-      external_location: "../data/bronze/{name}/*/*.parquet"
+      external_location: "read_parquet('../data/bronze/{name}/*/*.parquet', union_by_name = true)"
     tables:
       - name: studies
+      - name: designs
+      - name: calculated_values
+      - name: eligibilities
+      - name: sponsors
+      - name: conditions
+      - name: browse_conditions
+      - name: mesh_terms
+      - name: interventions
+      - name: intervention_other_names
+      - name: countries
+      - name: facilities
