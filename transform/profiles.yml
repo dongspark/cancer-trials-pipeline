@@ -4,4 +4,9 @@ cancer_trials:
     dev:
       type: duckdb
       path: ../data/warehouse.duckdb
-      threads: 4
+      # Defaults fit a laptop run. In Docker, docker-compose.yml lowers them so DuckDB
+      # stays inside the container's memory and does not crash with "Cannot allocate memory".
+      threads: "{{ env_var('DBT_THREADS', '4') | as_number }}"
+      settings:
+        memory_limit: "{{ env_var('DUCKDB_MEMORY_LIMIT', '4GB') }}"
+        preserve_insertion_order: false   # lets DuckDB use less memory on big reads/writes

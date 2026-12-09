@@ -1,0 +1,10 @@
+# The image only needs requirements.txt. Keep data, secrets and build output out of it.
+.env
+.git
+.venv
+data
+logs
+transform/target
+transform/logs
+transform/dbt_packages
+**/__pycache__

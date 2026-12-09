@@ -1,0 +1,64 @@
+# Local Airflow for the cancer trials pipeline.
+#
+#   docker compose up -d --build     start (first build takes a few minutes)
+#   http://localhost:8081            Airflow UI (local demo: no login)
+#   docker compose logs -f airflow   follow the logs
+#   docker compose down              stop (Airflow history is kept in the volume)
+#
+# Two containers:
+#   postgres  Airflow's own metadata (DAG runs, task states). NOT the AACT data.
+#   airflow   "airflow standalone" = scheduler + API server/UI + DAG processor
+#             + triggerer in one container. Fine for one machine; not for production.
+#
+# The project folder is mounted at /opt/project, so the DAG reads and writes the
+# same data/, logs/ and transform/ folders you use locally.
+
+name: cancer-trials
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+    image: cancer-trials-airflow:local
+    command: standalone
+    env_file: .env                     # AACT_HOST / AACT_USER / AACT_PASSWORD ... (never baked into the image)
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/project/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Berlin
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"   # nothing runs until you unpause it
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true" # local demo only: UI without login
+      PIPELINE_PROJECT_DIR: /opt/project
+      PIPELINE_VENV_BIN: /opt/pipeline_venv/bin
+      DBT_THREADS: "2"                 # fewer parallel models = less memory at once
+      DUCKDB_MEMORY_LIMIT: 2GB          # DuckDB spills to disk above this instead of crashing
+    volumes:
+      - .:/opt/project
+      - airflow-logs:/opt/airflow/logs  # Airflow task logs (per run, per task)
+    ports:
+      - "${AIRFLOW_PORT:-8081}:8080"     # host port 8081 (8080 is often taken); override in .env with AIRFLOW_PORT
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  airflow-db:
+  airflow-logs:
