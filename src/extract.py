@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import shutil
+import signal
 import sys
 import time
 from datetime import datetime, timezone
@@ -45,6 +46,27 @@ def setup_logging():
             logging.FileHandler(LOG_DIR / "pipeline.log", encoding="utf-8"),
         ],
     )
+
+
+# ---------------------------------------------------------------
+# Interrupted runs (found in failure drill A, 2026-12-09)
+# ---------------------------------------------------------------
+def raise_on_sigterm(signum, frame):
+    """Airflow stops a task (timeout, "mark as failed", container stop) with SIGTERM.
+    By default Python then dies on the spot: no cleanup, no log line. Turning SIGTERM
+    into an exception lets the normal error path run: the batch folder of the table
+    being written is removed and the failure is logged."""
+    raise SystemExit(f"received signal {signum} (SIGTERM), stopping extract")
+
+
+def remove_leftover_batches(bronze_path):
+    """A hard kill (SIGKILL, power loss) cannot be caught, so a folder
+    _incomplete_<load_id> can still be left behind. dbt never reads it (it only reads
+    <table>/<load_date>/*.parquet, one level deep), but it is garbage: remove it at
+    the start of the next run."""
+    for leftover in sorted(Path(bronze_path).glob("*/*/_incomplete_*")):
+        shutil.rmtree(leftover, ignore_errors=True)
+        log.warning("cleanup removed_leftover=%s", leftover.relative_to(bronze_path))
 
 
 # ---------------------------------------------------------------
@@ -139,6 +161,7 @@ def main():
     args = parser.parse_args()
 
     setup_logging()
+    signal.signal(signal.SIGTERM, raise_on_sigterm)
     load_dotenv(PROJECT_ROOT / ".env")
     with open(PROJECT_ROOT / "config" / "config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
@@ -169,14 +192,24 @@ def main():
         mode = "incremental" if since else "full"
 
     log.info("run=start load_id=%s mode=%s since=%s", ctx["load_id"], mode, since)
+    remove_leftover_batches(ctx["bronze_path"])
     run_started = time.time()
     newest = None
 
-    for table, spec in config["tables"].items():
-        sql, params = build_sql(ctx["schema"], table, spec["columns"], since, spec.get("incremental", True))
-        _, table_newest = extract_with_retry(engine, table, sql, params, ctx)
-        if table == "studies":
-            newest = table_newest
+    current_table = None
+    try:
+        for table, spec in config["tables"].items():
+            current_table = table
+            sql, params = build_sql(ctx["schema"], table, spec["columns"], since, spec.get("incremental", True))
+            _, table_newest = extract_with_retry(engine, table, sql, params, ctx)
+            if table == "studies":
+                newest = table_newest
+    except BaseException as error:
+        # one clear line saying where and why the run stopped; the watermark is NOT moved,
+        # so the next run re-extracts everything since the old watermark
+        log.error("run=failed load_id=%s table=%s error=%s watermark_unchanged=%s",
+                  ctx["load_id"], current_table, error, old_watermark)
+        raise
 
     # move the watermark only after ALL tables succeeded, and never backwards
     if newest:
