@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: pipeline_row_counts
+    description: >
+      Observability table. One row per tracked table per dbt run, with its row count.
+      Append-only; never rebuilt by --full-refresh.
+    columns:
+      - name: dbt_invocation_id
+        tests: [not_null]
+      - name: table_name
+        tests: [not_null]
+      - name: row_count
+        tests: [not_null]

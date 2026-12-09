@@ -10,3 +10,9 @@ models:
       +materialized: table
     gold:
       +materialized: table
+
+vars:
+  # Volume checks (tests/assert_row_count_*.sql): allowed change between two dbt runs, in %.
+  # Override for a single run, e.g.  dbt build --vars '{row_count_max_drop_pct: 1}'
+  row_count_max_drop_pct: 10
+  row_count_max_growth_pct: 10
