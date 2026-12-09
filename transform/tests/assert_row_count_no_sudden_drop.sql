@@ -3,6 +3,8 @@
 -- A sudden drop usually means an incomplete extract or a broken filter,
 -- so the run fails and someone has to look before trusting the dashboard.
 -- First run (no previous run yet) = nothing to compare = pass.
+-- quarantine_records is excluded: fewer quarantined records is good news, not a failure
+-- (found in drill D5: one fixed record = -50 % on a table with 2 rows).
 
 with ranked as (
     select
@@ -23,5 +25,6 @@ join ranked as prev
   on prev.table_name = cur.table_name
  and cur.run_rank  = 1
  and prev.run_rank = 2
-where prev.row_count > 0
+where cur.table_name <> 'quarantine_records'
+  and prev.row_count > 0
   and cur.row_count < prev.row_count * (1 - {{ var('row_count_max_drop_pct') }} / 100.0)

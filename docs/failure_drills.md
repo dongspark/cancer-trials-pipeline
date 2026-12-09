@@ -116,3 +116,26 @@ repeats site 999999901, then an incremental Airflow run.
 **Recovery**
 `python scripts/make_drill_records.py --remove` moved all drill files to `data/_drill_archive/` (nothing deleted),
 then an incremental run: all green, `dbt build` PASS=93, duplicate gone from Silver, recruiting map rebuilt.
+
+## D5 - changed and new records arrive (2026-12-09)
+
+**How:** first drill load (`make_drill_records.py`), Airflow run; then a second, newer load
+(`make_drill_records.py --update`) shaped like an incremental extract: every changed or new study comes with all of its child rows. Airflow run, then `--check`.
+
+| Study | First load | Second load | Expected | Result after second run |
+|---|---|---|---|---|
+| NCT99999901 | RECRUITING, sites 999999901 (Berlin) + 999999902 (latitude 999) | **changed:** COMPLETED, only site 999999901 (site 999999902 removed by the sponsor) | new status; removed site gone from Silver and quarantine; trial gone from recruiting map | `silver_studies`: COMPLETED, 2026-12-09. `silver_facilities`: only 999999901, `_load_id` = second load. Coordinates rule no longer in `quarantine_records`. Not in `gold_recruiting_sites` |
+| NCT99999902 | RECRUITING, min age 65 > max 18 | **not delivered** (unchanged) | keep first version | still RECRUITING, site 999999903 from `_load_id` = first load, still quarantined |
+| NCT99999903 | - | **new:** RECRUITING, site 999999904 (Munich) | appears in recruiting map | in `silver_studies` and `gold_recruiting_sites` |
+
+Both runs: all green, `dbt build` PASS=93.
+
+**What it shows**
+- "Latest load per study" (ADR-0001) works per study: a changed study is fully replaced, an unchanged study keeps its older load, a new study is added.
+- Deleted child rows disappear because the extract delivers *all* child rows of a changed study (ADR-0004); with "only changed child rows" the removed site would have stayed in Silver forever.
+- Quarantine follows the data: when the bad record is gone, so is its quarantine entry.
+
+**Issue found and fixed**
+In the test run before the drill, `assert_row_count_no_sudden_drop` failed: `quarantine_records` went from 2 to 1 rows (-50 %). Fewer quarantined records is good news, not a failure, so `quarantine_records` is now excluded from the drop check (growth is still covered by the quarantine volume test).
+
+Also fixed in the drill script: `--remove` now archives into a new timestamped folder, so a second drill never overwrites (or, on Windows, fails on) files from an earlier one.
