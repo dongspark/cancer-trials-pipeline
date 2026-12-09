@@ -1,4 +1,5 @@
-"""Run the whole pipeline: extract (AACT -> Bronze), then dbt build (Silver + Gold + tests).
+"""Run the whole pipeline: extract (AACT -> Bronze), check source freshness,
+then dbt build (Silver + Gold + tests + row-count checks).
 
   python run_pipeline.py                      incremental run (default)
   python run_pipeline.py --full-refresh       re-extract everything
@@ -46,8 +47,9 @@ def main():
 
     # (name, command, working folder)
     steps = [
-        ("extract",   extract_cmd,     PROJECT_ROOT),
-        ("dbt build", ["dbt", "build"], TRANSFORM_DIR),
+        ("extract",          extract_cmd,                     PROJECT_ROOT),
+        ("source freshness", ["dbt", "source", "freshness"],  TRANSFORM_DIR),   # stale data -> stop
+        ("dbt build",        ["dbt", "build"],                TRANSFORM_DIR),
     ]
 
     run = {

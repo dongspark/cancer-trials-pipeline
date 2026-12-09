@@ -5,8 +5,21 @@ sources:
   - name: bronze
     meta:
       external_location: "read_parquet('../data/bronze/{name}/*/*.parquet', union_by_name = true)"
+    config:
+      # Freshness 1 - did OUR extract run recently? (_extracted_at = when extract.py wrote the rows)
+      loaded_at_field: _extracted_at
+      freshness:
+        warn_after: {count: 2, period: day}
     tables:
       - name: studies
+        config:
+          # Freshness 2 - is the SOURCE itself up to date? AACT refreshes daily, but
+          # ClinicalTrials.gov posts few updates at weekends/holidays, so we allow some slack.
+          # error = stop the DAG before Silver/Gold are rebuilt on stale data.
+          loaded_at_field: "cast(last_update_posted_date as timestamp)"
+          freshness:
+            warn_after: {count: 3, period: day}
+            error_after: {count: 7, period: day}
       - name: designs
       - name: calculated_values
       - name: eligibilities
